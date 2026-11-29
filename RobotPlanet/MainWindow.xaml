@@ -118,6 +118,8 @@
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
                 <TextBlock Text="Name:" FontWeight="Bold" Grid.Column="0" Grid.Row="0" Margin="0,0,10,3"/>
@@ -131,7 +133,31 @@
                              Height="20"
                              Maximum="100"
                              Grid.Column="1" Grid.Row="2"/>
+
+                <TextBlock Text="Group:" FontWeight="Bold" Grid.Column="0" Grid.Row="3" Margin="0,3,10,3"/>
+                <TextBlock Text="{Binding SelectedRobot.Group}" Grid.Column="1" Grid.Row="3" Margin="0,3,0,3"/>
+
+                <TextBlock Text="ID:" FontWeight="Bold" Grid.Column="0" Grid.Row="4" Margin="0,0,10,3"/>
+                <TextBlock Text="{Binding SelectedRobot.Id}" Grid.Column="1" Grid.Row="4" Margin="0,0,0,3"/>
             </Grid>
+
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,20">
+                <TextBox Text="{Binding NewGroupName, UpdateSourceTrigger=PropertyChanged}" Width="150" Height="28" Margin="0,0,5,0"/>
+                <Button Content="Change Group" Width="100" Height="28" Command="{Binding ChangeGroupCommand}"/>
+            </StackPanel>
+
+            <TextBlock Text="Save / Load"
+                       FontSize="16"
+                       FontWeight="Bold"
+                       Margin="0,0,0,10"/>
+
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,20">
+                <ComboBox ItemsSource="{Binding StorageTypes}"
+                          SelectedItem="{Binding SelectedStorageType}"
+                          Width="100" Height="28" Margin="0,0,5,0"/>
+                <Button Content="Save World" Width="90" Height="28" Margin="0,0,5,0" Command="{Binding SaveCommand}"/>
+                <Button Content="Load World" Width="90" Height="28" Command="{Binding LoadCommand}"/>
+            </StackPanel>
 
 
             <TextBlock Text="Log"

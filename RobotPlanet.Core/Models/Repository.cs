@@ -44,6 +44,15 @@ namespace RobotPlanet.Core.Models
         }
 
         public IEnumerable<T> GetAll() => items.ToList();
+        public void AddWithoutReactions(T item)
+        {
+            items.Add(item);
+        }
+
+        public void Clear()
+        {
+            items.Clear();
+        }
 
         public T? Find(Func<T, bool> predicate) => items.FirstOrDefault(predicate);
 

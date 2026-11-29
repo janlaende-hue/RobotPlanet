@@ -7,6 +7,8 @@ public abstract class Robot : Ichargeable
 {
     public string Name { get; }
     public int Battery { get; protected set; }
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Group { get; set; } = "Default";
     protected Robot(string name, int battery)
     {
         if (string.IsNullOrWhiteSpace(name))

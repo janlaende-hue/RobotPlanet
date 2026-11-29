@@ -2,8 +2,12 @@ using System;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Linq;
+using System.Windows;
 using System.Windows.Input;
+using Microsoft.Win32;
 using RobotPlanet.Core.Models;
+using RobotPlanet.Core.Persistence;
+using RobotPlanet.Services.Storage;
 using RobotPlanet.Core.Interfaces;
 using RobotPlanet.Commands;
 using RobotPlanet.Services;
@@ -60,6 +64,32 @@ namespace RobotPlanet.ViewModels
         public ICommand ApplyFilterCommand { get; }
         public ICommand SortCommand { get; }
         public ICommand GroupCommand { get; }
+        public ICommand ChangeGroupCommand { get; }
+        public ICommand SaveCommand { get; }
+        public ICommand LoadCommand { get; }
+
+        private IWorldStorage worldStorage = new JsonWorldStorage();
+
+        public ObservableCollection<string> StorageTypes { get; } = new() { "JSON", "XML", "LocalDB" };
+
+        private string selectedStorageType = "JSON";
+        public string SelectedStorageType
+        {
+            get => selectedStorageType;
+            set
+            {
+                selectedStorageType = value;
+                worldStorage = StorageFactory.Create(value);
+                OnPropertyChanged(nameof(SelectedStorageType));
+            }
+        }
+
+        private string newGroupName = string.Empty;
+        public string NewGroupName
+        {
+            get => newGroupName;
+            set { newGroupName = value; OnPropertyChanged(nameof(NewGroupName)); }
+        }
 
         public MainViewModel()
         {
@@ -76,6 +106,9 @@ namespace RobotPlanet.ViewModels
             ApplyFilterCommand = new RelayCommand(_ => ApplyFilter());
             SortCommand = new RelayCommand(_ => ApplySort());
             GroupCommand = new RelayCommand(_ => ApplyGroup());
+            ChangeGroupCommand = new RelayCommand(_ => ChangeGroup(), _ => SelectedRobot != null && !string.IsNullOrWhiteSpace(NewGroupName));
+            SaveCommand = new RelayCommand(async _ => await SaveWorld());
+            LoadCommand = new RelayCommand(async _ => await LoadWorld());
 
             repository.Added += r =>
             {
@@ -101,6 +134,133 @@ namespace RobotPlanet.ViewModels
             };
 
             Log.Add("Robot Planet is ready. Add robots to get started!");
+        }
+        public MainViewModel(IWorldStorage storage) : this()
+        {
+            worldStorage = storage;
+
+            if (storage is XmlWorldStorage)
+                selectedStorageType = "XML";
+            else if (storage is SqlWorldStorage)
+                selectedStorageType = "LocalDB";
+            else
+                selectedStorageType = "JSON";
+
+            Log.Add("Storage chosen at startup: " + storage.GetType().Name);
+        }
+
+        private void ChangeGroup()
+        {
+            if (SelectedRobot == null) return;
+            SelectedRobot.Group = NewGroupName.Trim();
+            Log.Add($"{SelectedRobot.Name} is now in group {SelectedRobot.Group}");
+            NewGroupName = string.Empty;
+            OnPropertyChanged(nameof(SelectedRobot));
+        }
+
+        private string? GetFilePath(bool save)
+        {
+            if (SelectedStorageType == "LocalDB")
+                return "database";
+
+            string filter = SelectedStorageType == "XML" ? "XML file (*.xml)|*.xml" : "JSON file (*.json)|*.json";
+
+            if (save)
+            {
+                SaveFileDialog dialog = new SaveFileDialog();
+                dialog.Filter = filter;
+                dialog.FileName = SelectedStorageType == "XML" ? "world.xml" : "world.json";
+                return dialog.ShowDialog() == true ? dialog.FileName : null;
+            }
+            else
+            {
+                OpenFileDialog dialog = new OpenFileDialog();
+                dialog.Filter = filter + "|All files (*.*)|*.*";
+                return dialog.ShowDialog() == true ? dialog.FileName : null;
+            }
+        }
+
+        private async Task SaveWorld()
+        {
+            string? path = GetFilePath(true);
+            if (path == null) return;
+
+            WorldDto world = new WorldDto();
+
+            foreach (Robot r in repository.GetAll())
+            {
+                world.Robots.Add(new RobotDto
+                {
+                    Id = r.Id,
+                    Name = r.Name,
+                    RobotType = r.GetType().Name,
+                    Battery = r.Battery,
+                    Group = r.Group
+                });
+            }
+
+            try
+            {
+                await worldStorage.SaveAsync(world, path);
+                Log.Add($"World saved ({SelectedStorageType}): {path}");
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Saving failed: " + ex.Message, "Error");
+            }
+        }
+
+        private async Task LoadWorld()
+        {
+            string? path = GetFilePath(false);
+            if (path == null) return;
+
+            try
+            {
+                WorldDto world = await worldStorage.LoadAsync(path);
+
+                if (world == null || world.Robots == null)
+                    throw new Exception("File does not contain a world.");
+
+                List<Robot> newRobots = new List<Robot>();
+
+                foreach (RobotDto dto in world.Robots)
+                {
+                    if (dto.Battery < 0 || dto.Battery > 100)
+                        throw new Exception($"Robot {dto.Name} has wrong battery value ({dto.Battery}).");
+
+                    if (string.IsNullOrWhiteSpace(dto.Group))
+                        throw new Exception($"Robot {dto.Name} has no group.");
+
+                    if (newRobots.Any(x => x.Id == dto.Id))
+                        throw new Exception($"Robot id {dto.Id} is used twice.");
+
+                    Robot robot = robotService.CreateRobot(dto.RobotType, dto.Name, dto.Battery);
+                    robot.Id = dto.Id;
+                    robot.Group = dto.Group;
+                    newRobots.Add(robot);
+                }
+
+                repository.Clear();
+                Robots.Clear();
+                DisplayedRobots.Clear();
+                GroupSummary.Clear();
+                SelectedRobot = null;
+
+                foreach (Robot robot in newRobots)
+                {
+                    repository.AddWithoutReactions(robot);
+                    Robots.Add(robot);
+                    DisplayedRobots.Add(robot);
+                }
+
+                Log.Add($"World loaded ({SelectedStorageType}): {path}, {newRobots.Count} robots");
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Loading failed: " + ex.Message + "\nThe old world was kept.", "Error");
+                Log.Add("Loading failed, old world was kept.");
+            }
         }
 
         private bool MatchesFilter(Robot r)
