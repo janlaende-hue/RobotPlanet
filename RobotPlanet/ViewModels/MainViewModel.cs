@@ -20,6 +20,7 @@ namespace RobotPlanet.ViewModels
         private readonly Repository<Robot> repository = new();
         private readonly RobotService robotService = new();
         private readonly SimulationViewModel simulationViewModel;
+        private readonly IStorageFactory storageFactory;
 
         public ObservableCollection<Robot> Robots { get; } = new();
         public ObservableCollection<Robot> DisplayedRobots { get; } = new();
@@ -70,7 +71,7 @@ namespace RobotPlanet.ViewModels
         public ICommand SaveCommand { get; }
         public ICommand LoadCommand { get; }
 
-        private IWorldStorage worldStorage = new JsonWorldStorage();
+        private IWorldStorage worldStorage;
 
         public ObservableCollection<string> StorageTypes { get; } = new() { "JSON", "XML", "LocalDB" };
 
@@ -81,7 +82,7 @@ namespace RobotPlanet.ViewModels
             set
             {
                 selectedStorageType = value;
-                worldStorage = StorageFactory.Create(value);
+                worldStorage = storageFactory.Create(value);
                 OnPropertyChanged(nameof(SelectedStorageType));
             }
         }
@@ -92,8 +93,6 @@ namespace RobotPlanet.ViewModels
             get => newGroupName;
             set { newGroupName = value; OnPropertyChanged(nameof(NewGroupName)); }
         }
-
-        // Simulation properties
         public ObservableCollection<Robot> AvailableRobots => Robots;
         public ObservableCollection<SimulationResult> SimulationResults => simulationViewModel.SimulationResults;
 
@@ -124,9 +123,11 @@ namespace RobotPlanet.ViewModels
         public ICommand RunSequentialCommand => simulationViewModel.RunSequentialCommand;
         public ICommand RunParallelCommand => simulationViewModel.RunParallelCommand;
         public ICommand SimulationCancelCommand => simulationViewModel.SimulationCancelCommand;
-
-        public MainViewModel()
+        public MainViewModel(IStorageFactory storageFactory)
         {
+            this.storageFactory = storageFactory;
+            worldStorage = storageFactory.Create("JSON");
+
             simulationViewModel = new SimulationViewModel(Robots, msg => Log.Add(msg));
 
             foreach (var type in robotService.GetAvailableRobotTypes())
@@ -142,7 +143,7 @@ namespace RobotPlanet.ViewModels
             ApplyFilterCommand = new RelayCommand(_ => ApplyFilter());
             SortCommand = new RelayCommand(_ => ApplySort());
             GroupCommand = new RelayCommand(_ => ApplyGroup());
-            ChangeGroupCommand = new RelayCommand(_ => ChangeGroup(), _ => SelectedRobot != null && !string.IsNullOrWhiteSpace(NewGroupName));
+            ChangeGroupCommand = new RelayCommand(_ => ChangeGroup(), _ => SelectedRobot != null);
             SaveCommand = new RelayCommand(async _ => await SaveWorld());
             LoadCommand = new RelayCommand(async _ => await LoadWorld());
 
@@ -170,28 +171,22 @@ namespace RobotPlanet.ViewModels
             };
 
             Log.Add("Robot Planet is ready. Add robots to get started!");
+            Log.Add("Database implementation chosen at startup: " + storageFactory.DatabaseImplementation);
         }
-        public MainViewModel(IWorldStorage storage) : this()
-        {
-            worldStorage = storage;
-
-            if (storage is XmlWorldStorage)
-                selectedStorageType = "XML";
-            else if (storage is SqlWorldStorage)
-                selectedStorageType = "LocalDB";
-            else
-                selectedStorageType = "JSON";
-
-            Log.Add("Storage chosen at startup: " + storage.GetType().Name);
-        }
-
         private void ChangeGroup()
         {
             if (SelectedRobot == null) return;
-            SelectedRobot.Group = NewGroupName.Trim();
-            Log.Add($"{SelectedRobot.Name} is now in group {SelectedRobot.Group}");
-            NewGroupName = string.Empty;
-            OnPropertyChanged(nameof(SelectedRobot));
+            try
+            {
+                SelectedRobot.ChangeGroup(new GroupName(NewGroupName));
+                Log.Add($"{SelectedRobot.Name} is now in group {SelectedRobot.Group}");
+                NewGroupName = string.Empty;
+                OnPropertyChanged(nameof(SelectedRobot));
+            }
+            catch (ArgumentException ex)
+            {
+                Log.Add(ex.Message);
+            }
         }
 
         private string? GetFilePath(bool save)
@@ -231,7 +226,7 @@ namespace RobotPlanet.ViewModels
                     Name = r.Name,
                     RobotType = r.GetType().Name,
                     Battery = r.Battery,
-                    Group = r.Group
+                    Group = r.Group.Value
                 });
             }
 
@@ -262,18 +257,12 @@ namespace RobotPlanet.ViewModels
 
                 foreach (RobotDto dto in world.Robots)
                 {
-                    if (dto.Battery < 0 || dto.Battery > 100)
-                        throw new Exception($"Robot {dto.Name} has wrong battery value ({dto.Battery}).");
-
-                    if (string.IsNullOrWhiteSpace(dto.Group))
-                        throw new Exception($"Robot {dto.Name} has no group.");
-
                     if (newRobots.Any(x => x.Id == dto.Id))
                         throw new Exception($"Robot id {dto.Id} is used twice.");
 
                     Robot robot = robotService.CreateRobot(dto.RobotType, dto.Name, dto.Battery);
                     robot.Id = dto.Id;
-                    robot.Group = dto.Group;
+                    robot.ChangeGroup(new GroupName(dto.Group));
                     newRobots.Add(robot);
                 }
 

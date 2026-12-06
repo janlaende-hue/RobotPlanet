@@ -5,17 +5,32 @@ namespace RobotPlanet.Core.Models;
 
 public abstract class Robot : Ichargeable
 {
+    private int battery;
+
     public string Name { get; }
-    public int Battery { get; protected set; }
     public Guid Id { get; set; } = Guid.NewGuid();
-    public string Group { get; set; } = "Default";
+    public GroupName Group { get; private set; } = GroupName.Default;
+
+    public int Battery
+    {
+        get => battery;
+        protected set => battery = Math.Clamp(value, 0, 100);
+    }
+
     protected Robot(string name, int battery)
     {
         if (string.IsNullOrWhiteSpace(name))
             throw new ArgumentException("Robot name cannot be empty.");
+        if (battery < 0 || battery > 100)
+            throw new ArgumentException($"Robot {name} has wrong battery value ({battery}).");
 
         Name = name;
         Battery = battery;
+    }
+
+    public void ChangeGroup(GroupName newGroup)
+    {
+        Group = newGroup ?? throw new ArgumentNullException(nameof(newGroup));
     }
     public virtual String Work()
     {
