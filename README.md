@@ -125,6 +125,50 @@ Kui laaditav fail on vigane, kuvatakse veateade ja senine maailm jääb alles.
   `Server=(localdb)\MSSQLLocalDB;Database=RobotPlanetDb;Trusted_Connection=True;`
 - Andmeid saab vaadata Visual Studios: View → SQL Server Object Explorer → (localdb)\MSSQLLocalDB → RobotPlanetDb → Tables.
 
+# RobotPlanet – Kodutöö 07 (EF Core)
+
+## EF Core
+- Maailm, MVVM ja vanad võimalused (robotid, reaktsioonid, JSON/XML, simulatsioon) jäid alles.
+- Lisatud `EfWorldStorage`, mis kasutab sama lepingut `IWorldStorage` nagu JSON, XML ja ADO.NET.
+- Salvestatakse roboti ID, konkreetne tüüp, aku ja grupp.
+- Vaikimisi kasutatakse EF Core'i, argumendiga `--ado` ADO.NET-i. Valik tehakse DI kaudu `App.xaml.cs`-s.
+
+## Päriluse kaardistus: TPH
+Kõik robotid on ühes tabelis `Robots`, tüüp on veerus `RobotType`:
+
+| Name | Battery | RobotType |
+|------|---------|-----------|
+| Max  | 80      | GuardBot  |
+| Tax  | 100     | MinerBot  |
+
+Minu mudelis on kõik andmed baasklassis `Robot`. GuardBot, MinerBot jt erinevad ainult
+käitumise poolest (Scan, Repair, CrazyAction), seega pole vaja eraldi tabeleid.
+
+## LocalDB seadistamine
+1. LocalDB tuleb Visual Studio Installerist ("Data storage and processing").
+2. Kui vana `RobotPlanetDb` on olemas, kustuta see (Server Explorer → Delete).
+3. Package Manager Console (Default project: RobotPlanet):
+   `Update-Database`
+4. Luuakse `RobotPlanetDb` tabelitega `Robots` ja `RobotGroups`.
+   Migratsioon on kaustas `Services/Storage/EfCore/Migrations`.
+
+## Salvestamine ja laadimine
+- Robotid, grupid ja grupikuuluvus salvestatakse ühes transaktsioonis. Vea korral jääb vana seis.
+- Laadimisel tulevad robotid õige tüübiga tagasi, lisatakse `Repository<Robot>` hoidlasse
+  ja reageerivad üksteisele nagu enne.
+
+## SOLID (enne ja pärast)
+- **Enne:** ViewModel lõi ise `new JsonWorldStorage()` ja kontrollis `is SqlWorldStorage`.
+- **Pärast:** ViewModel saab `IStorageFactory` DI kaudu ega tea, kas töötab EF või ADO.NET.
+
+## DDD
+- **Reegel:** aku on alati 0–100. Seda kaitsevad `Robot.Work()`, `Robot.Charge()` ja konstruktor.
+- **Entiteet:** `Robot`, sest tal on oma ID.
+- **Väärtusobjekt:** `GroupName`, mis on muutumatu ega tohi olla tühi.
+- **Agregaadi piir:** iga `Robot` on oma agregaat. Akut ja gruppi saab muuta ainult tema
+  meetoditega (`Work`, `Charge`, `ChangeGroup`), mitte väljastpoolt.
+- ViewModelis pole SQL-i, EF-i konfiguratsiooni ega reeglite koopiaid.
+
 ## Kaasüliõpilase panus
 
 **Kaasüliõpilane:** Alger Bronzov
