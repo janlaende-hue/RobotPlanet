@@ -87,6 +87,44 @@ Valisin maailma Robot Planet. Rakenduses saab luua erinevaid roboteid, kellel on
 
 ProgressBar näitab valitud roboti aku taset visuaalselt ning teeb aku muutuste jälgimise lihtsamaks.
 
+## Maailma salvestamine ja laadimine
+
+Rakendus oskab maailma salvestada ja laadida JSON-i, XML-i ja LocalDB andmebaasi.
+
+Iga roboti kohta salvestatakse:
+- ID
+- tüüp
+- nimi
+- aku tase
+- rühm
+
+Salvestamiseks kasutatakse eraldi DTO klasse (`WorldDto` ja `RobotDto`).
+Kõik salvestusviisid kasutavad sama liidest `IWorldStorage`:
+- `JsonWorldStorage`
+- `XmlWorldStorage`
+- `SqlWorldStorage` (LocalDB)
+
+Rakenduses saab salvestusviisi muuta rippmenüüst.
+
+Kui laaditav fail on vigane, kuvatakse veateade ja senine maailm jääb alles.
+
+## LocalDB käivitusjuhend
+
+**Eeldused**
+- Visual Studio Installerist peab olema paigaldatud **SQL Server Express LocalDB**.
+- Kontrolli terminalis käsuga `sqllocaldb info`, et olemas oleks `MSSQLLocalDB`.
+- NuGet pakett `Microsoft.Data.SqlClient` (laetakse automaatselt buildimisel).
+
+**Andmebaasi ja tabelite loomine**
+- Rakendus loob esimesel salvestamisel ise andmebaasi `RobotPlanetDb` ja tabelid:
+  - `RobotGroups` (Id, Name)
+  - `Robots` (Id, Name, RobotType, Battery, GroupId → RobotGroups.Id)
+
+**Ühenduse seadistus**
+- Ühendus on failis `SqlWorldStorage.cs`:
+  `Server=(localdb)\MSSQLLocalDB;Database=RobotPlanetDb;Trusted_Connection=True;`
+- Andmeid saab vaadata Visual Studios: View → SQL Server Object Explorer → (localdb)\MSSQLLocalDB → RobotPlanetDb → Tables.
+
 ## Kaasüliõpilase panus
 
 **Kaasüliõpilane:** Alger Bronzov
